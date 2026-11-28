@@ -381,8 +381,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $destino = trim($_POST['destino'] ?? '');
             $fecha = trim($_POST['fecha'] ?? '');
             $hora = trim($_POST['hora'] ?? '');
-            $precio = (float)($_POST['precio'] ?? 0);
-            $asientos = (int)($_POST['asientos'] ?? 0);
+            $precioOriginal = trim((string)($_POST['precio'] ?? ''));
+            $precio = is_numeric($precioOriginal) ? (float)$precioOriginal : 0;
+            $asientos = filter_var(
+                $_POST['asientos'] ?? null,
+                FILTER_VALIDATE_INT
+            );
+            
+            if ($asientos === false) {
+                rechazarSiHayError(
+                    'La cantidad de asientos debe ser un número entero.',
+                    'index.php?pagina=ceo_vuelos'
+                );
+            }
 
             rechazarSiHayError(primerError(
                 errCiudad($origen, 'El origen'),
@@ -390,7 +401,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mb_strtolower($origen) === mb_strtolower($destino) ? 'El origen y el destino no pueden ser iguales.' : null,
                 errFecha($fecha, 'la fecha de salida'),
                 errHora($hora),
-                errNumero((string)($_POST['precio'] ?? ''), 'El precio', 1000, 10000000),
+                errNumero($precioOriginal, 'El precio', 1000, 10000000),
                 errNumero((string)($_POST['asientos'] ?? ''), 'La cantidad de asientos', 1, 500, true)
             ), 'index.php?pagina=ceo_vuelos');
 
@@ -421,16 +432,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $destino = trim($_POST['destino'] ?? '');
             $fecha = trim($_POST['fecha'] ?? '');
             $hora = trim($_POST['hora'] ?? '');
-            $precio = (float)($_POST['precio'] ?? 0);
-            $asientos = (int)($_POST['asientos'] ?? 0);
+            $precioOriginal = trim((string)($_POST['precio'] ?? ''));
+            $precio = is_numeric($precioOriginal) ? (float)$precioOriginal : 0;
+            $asientos = filter_var(
+                $_POST['asientos'] ?? null,
+                FILTER_VALIDATE_INT
+            );
+
+            if ($asientos === false) {
+                rechazarSiHayError(
+                    'La cantidad de asientos debe ser un número entero.',
+                    'index.php?pagina=ceo_vuelos'
+                );
+            }
 
             rechazarSiHayError(primerError(
                 errCiudad($origen, 'El origen'),
                 errCiudad($destino, 'El destino'),
-                mb_strtolower($origen) === mb_strtolower($destino) ? 'El origen y el destino no pueden ser iguales.' : null,
+                mb_strtolower($origen) === mb_strtolower($destino)
+                    ? 'El origen y el destino no pueden ser iguales.'
+                    : null,
                 errFecha($fecha, 'la fecha de salida'),
                 errHora($hora),
-                errNumero((string)($_POST['precio'] ?? ''), 'El precio', 1000, 10000000),
+                errNumero($precioOriginal, 'El precio', 1000, 10000000),
                 errNumero((string)($_POST['asientos'] ?? ''), 'La cantidad de asientos', 1, 500, true)
             ), 'index.php?pagina=ceo_vuelos');
 

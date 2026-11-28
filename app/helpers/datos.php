@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/paginador.php';
+require_once __DIR__ . '/validacion.php';
 
 /**
  * Funciones de acceso y manipulación de datos en MySQL/TiDB.
@@ -1229,6 +1230,32 @@ function crearVuelo(
     try {
         $db = Database::getConnection();
 
+
+        $origen = trim($origen);
+        $destino = trim($destino);
+
+        $error = primerError(
+            errCiudad($origen, 'El origen'),
+            errCiudad($destino, 'El destino'),
+            mb_strtolower($origen) === mb_strtolower($destino)
+                ? 'El origen y el destino no pueden ser iguales.'
+                : null,
+            errNumero((string)$precio, 'El precio', 1000, 10000000),
+            errNumero((string)$asientos, 'La cantidad de asientos', 1, 500, true),
+            errFecha($fecha, 'la fecha de salida'),
+            errHora($hora)
+        );
+
+        if ($error !== null) {
+            error_log("Vuelo rechazado por validación: " . $error);
+            return false;
+        }
+
+        if (!fechaHoraVueloEsFutura($fecha, $hora)) {
+            error_log("Vuelo rechazado: fecha y hora no futuras.");
+            return false;
+        }
+
         $stmt = $db->prepare("
             INSERT INTO vuelos (
                 codAerolinea, origenVuelo, destinoVuelo,
@@ -1266,6 +1293,31 @@ function modificarVuelo(
 ): bool {
     try {
         $db = Database::getConnection();
+
+        $origen = trim($origen);
+        $destino = trim($destino);
+
+        $error = primerError(
+            errCiudad($origen, 'El origen'),
+            errCiudad($destino, 'El destino'),
+            mb_strtolower($origen) === mb_strtolower($destino)
+                ? 'El origen y el destino no pueden ser iguales.'
+                : null,
+            errNumero((string)$precio, 'El precio', 1000, 10000000),
+            errNumero((string)$asientos, 'La cantidad de asientos', 1, 500, true),
+            errFecha($fecha, 'la fecha de salida'),
+            errHora($hora)
+        );
+
+        if ($error !== null) {
+            error_log("Modificación de vuelo rechazada: " . $error);
+            return false;
+        }
+
+        if (!fechaHoraVueloEsFutura($fecha, $hora)) {
+            error_log("Modificación de vuelo rechazada: fecha y hora no futuras.");
+            return false;
+        }
 
         $stmt = $db->prepare("
             UPDATE vuelos v
