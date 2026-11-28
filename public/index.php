@@ -357,14 +357,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['tipo_mensaje'] = 'success';
             header('Location: index.php?pagina=contacto');
             exit;
-
         // --- GESTIÓN CEO ---
         case 'crear_vuelo':
             if (!usuarioLogueado() || !esCeo()) {
                 header('Location: index.php?pagina=login');
                 exit;
             }
-            $aeroId = (int)($_POST['aerolinea_id'] ?? 0);
+
+            $usuario = obtenerUsuario();
+            $ceoId = (int)$usuario['id'];
+            $aerolinea = obtenerAerolineaDeCeo($ceoId);
+
+            if (!$aerolinea) {
+                $_SESSION['mensaje'] = 'No tenés una aerolínea asignada.';
+                $_SESSION['tipo_mensaje'] = 'danger';
+                header('Location: index.php?pagina=ceo_vuelos');
+                exit;
+            }
+
+            // No confiar en aerolinea_id enviado por el formulario.
+            $aeroId = (int)$aerolinea['codAerolinea'];
             $origen = trim($_POST['origen'] ?? '');
             $destino = trim($_POST['destino'] ?? '');
             $fecha = trim($_POST['fecha'] ?? '');
@@ -385,17 +397,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!fechaHoraVueloEsFutura($fecha, $hora)) {
                 $_SESSION['mensaje'] = 'La fecha y hora de salida deben ser posteriores al momento actual.';
                 $_SESSION['tipo_mensaje'] = 'warning';
-                header('Location: index.php?pagina=ceo_vuelos');
-                exit;
-            }
-
-            if (crearVuelo($aeroId, $origen, $destino, $fecha, $hora, $precio, $asientos)) {
+            } elseif (crearVuelo($aeroId, $origen, $destino, $fecha, $hora, $precio, $asientos, $ceoId)) {
                 $_SESSION['mensaje'] = 'Nuevo vuelo programado con éxito.';
                 $_SESSION['tipo_mensaje'] = 'success';
             } else {
                 $_SESSION['mensaje'] = 'Ocurrió un error al registrar el vuelo.';
                 $_SESSION['tipo_mensaje'] = 'danger';
             }
+
             header('Location: index.php?pagina=ceo_vuelos');
             exit;
 
@@ -404,6 +413,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: index.php?pagina=login');
                 exit;
             }
+
+            $usuario = obtenerUsuario();
+            $ceoId = (int)$usuario['id'];
             $vueloId = (int)($_POST['vuelo_id'] ?? 0);
             $origen = trim($_POST['origen'] ?? '');
             $destino = trim($_POST['destino'] ?? '');
@@ -425,17 +437,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!fechaHoraVueloEsFutura($fecha, $hora)) {
                 $_SESSION['mensaje'] = 'La fecha y hora de salida deben ser posteriores al momento actual.';
                 $_SESSION['tipo_mensaje'] = 'warning';
-                header('Location: index.php?pagina=ceo_vuelos');
-                exit;
-            }
-
-            if (modificarVuelo($vueloId, $origen, $destino, $fecha, $hora, $precio, $asientos)) {
+            } elseif (modificarVuelo($vueloId, $origen, $destino, $fecha, $hora, $precio, $asientos, $ceoId)) {
                 $_SESSION['mensaje'] = 'Vuelo #' . $vueloId . ' modificado correctamente.';
                 $_SESSION['tipo_mensaje'] = 'success';
             } else {
-                $_SESSION['mensaje'] = 'Error al actualizar el vuelo.';
+                $_SESSION['mensaje'] = 'No se pudo modificar el vuelo. Verificá que pertenezca a tu aerolínea.';
                 $_SESSION['tipo_mensaje'] = 'danger';
             }
+
             header('Location: index.php?pagina=ceo_vuelos');
             exit;
 
@@ -444,10 +453,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: index.php?pagina=login');
                 exit;
             }
+
+            $usuario = obtenerUsuario();
+            $ceoId = (int)$usuario['id'];
             $vueloId = (int)($_POST['vuelo_id'] ?? 0);
-            $res = eliminarVuelo($vueloId);
+
+            $res = eliminarVuelo($vueloId, $ceoId);
             $_SESSION['mensaje'] = $res['mensaje'];
             $_SESSION['tipo_mensaje'] = $res['ok'] ? 'success' : 'danger';
+
             header('Location: index.php?pagina=ceo_vuelos');
             exit;
 
@@ -456,7 +470,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: index.php?pagina=login');
                 exit;
             }
-            $aeroId = (int)($_POST['aerolinea_id'] ?? 0);
+
+            $usuario = obtenerUsuario();
+            $ceoId = (int)$usuario['id'];
+            $aerolinea = obtenerAerolineaDeCeo($ceoId);
+
+            if (!$aerolinea) {
+                $_SESSION['mensaje'] = 'No tenés una aerolínea asignada.';
+                $_SESSION['tipo_mensaje'] = 'danger';
+                header('Location: index.php?pagina=ceo_promociones');
+                exit;
+            }
+
+            $aeroId = (int)$aerolinea['codAerolinea'];
             $desc = trim($_POST['descripcion'] ?? '');
             $descuento = (float)($_POST['descuento'] ?? 0);
             $inicio = trim($_POST['fecha_inicio'] ?? '') ?: null;
@@ -476,13 +502,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
-            if (crearPromocion($aeroId, $desc, $descuento, $inicio, $fin)) {
-                $_SESSION['mensaje'] = 'Promoción remitida para revisión. Quedará activa una vez aprobada por la cátedra/administrador.';
+            if (crearPromocion($aeroId, $desc, $descuento, $inicio, $fin, $ceoId)) {
+                $_SESSION['mensaje'] = 'Promoción remitida para revisión.';
                 $_SESSION['tipo_mensaje'] = 'info';
             } else {
                 $_SESSION['mensaje'] = 'Error al crear la solicitud de promoción.';
                 $_SESSION['tipo_mensaje'] = 'danger';
             }
+
             header('Location: index.php?pagina=ceo_promociones');
             exit;
 
@@ -491,10 +518,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: index.php?pagina=login');
                 exit;
             }
+
+            $usuario = obtenerUsuario();
+            $ceoId = (int)$usuario['id'];
             $promoId = (int)($_POST['promocion_id'] ?? 0);
-            eliminarPromocion($promoId);
-            $_SESSION['mensaje'] = 'Promoción retirada.';
-            $_SESSION['tipo_mensaje'] = 'secondary';
+
+            if (eliminarPromocion($promoId, $ceoId)) {
+                $_SESSION['mensaje'] = 'Promoción retirada correctamente.';
+                $_SESSION['tipo_mensaje'] = 'success';
+            } else {
+                $_SESSION['mensaje'] = 'No se pudo eliminar la promoción. Verificá que pertenezca a tu aerolínea.';
+                $_SESSION['tipo_mensaje'] = 'danger';
+            }
+
             header('Location: index.php?pagina=ceo_promociones');
             exit;
 

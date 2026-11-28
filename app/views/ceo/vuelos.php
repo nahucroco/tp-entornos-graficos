@@ -30,7 +30,9 @@ $offset = ($paginaActual - 1) * $porPagina;
 $vuelos = obtenerVuelosPorCeo((int)$usuario['id'], $porPagina, $offset, $filtros, $orden);
 
 $editarId = !empty($_GET['editar']) ? (int)$_GET['editar'] : 0;
-$vueloEditar = $editarId ? obtenerVueloPorId($editarId) : null;
+$vueloEditar = $editarId
+    ? obtenerVueloPorIdDeCeo($editarId, (int)$usuario['id'])
+    : null;
 ?>
 
 <nav class="breadcrumb-condor" aria-label="Ruta de navegación">
