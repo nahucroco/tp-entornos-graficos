@@ -222,6 +222,28 @@ function obtenerVueloPorId(int $codVuelo): ?array
     }
 }
 
+function obtenerVueloPorIdDeCeo(int $codVuelo, int $codUsuarioCeo): ?array
+{
+    try {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("
+            SELECT v.*, a.nombreAerolinea, a.codigoIATA,
+                   a.descripcionAerolinea, a.codPais
+            FROM vuelos v
+            INNER JOIN aerolineas a ON v.codAerolinea = a.codAerolinea
+            WHERE v.codVuelo = ?
+              AND a.codUsuarioCeo = ?
+            LIMIT 1
+        ");
+        $stmt->execute([$codVuelo, $codUsuarioCeo]);
+        $res = $stmt->fetch();
+
+        return $res ?: null;
+    } catch (Throwable $e) {
+        error_log("Error al obtener vuelo por CEO: " . $e->getMessage());
+        return null;
+    }
+}
 // ==========================================
 // AEROLÍNEAS
 // ==========================================
@@ -1193,69 +1215,224 @@ function eliminarAerolinea(int $id): array
     }
 }
 
-function crearVuelo(int $aerolineaId, string $origen, string $destino, string $fecha, string $hora, float $precio, int $asientos): bool
-{
+
+function crearVuelo(
+    int $aerolineaId,
+    string $origen,
+    string $destino,
+    string $fecha,
+    string $hora,
+    float $precio,
+    int $asientos,
+    int $codUsuarioCeo
+): bool {
     try {
         $db = Database::getConnection();
-        $stmt = $db->prepare("INSERT INTO vuelos (codAerolinea, origenVuelo, destinoVuelo, fechaSalidaVuelo, horaSalidaVuelo, precioVuelo, asientosDisponibles)
-                              VALUES (?, ?, ?, ?, ?, ?, ?)");
-        return $stmt->execute([$aerolineaId, $origen, $destino, $fecha, $hora, $precio, $asientos]);
+
+        $stmt = $db->prepare("
+            INSERT INTO vuelos (
+                codAerolinea, origenVuelo, destinoVuelo,
+                fechaSalidaVuelo, horaSalidaVuelo,
+                precioVuelo, asientosDisponibles
+            )
+            SELECT codAerolinea, ?, ?, ?, ?, ?, ?
+            FROM aerolineas
+            WHERE codAerolinea = ?
+              AND codUsuarioCeo = ?
+        ");
+
+        $stmt->execute([
+            $origen, $destino, $fecha, $hora,
+            $precio, $asientos, $aerolineaId, $codUsuarioCeo
+        ]);
+
+        return $stmt->rowCount() > 0;
+
     } catch (Throwable $e) {
         error_log("Error al crear vuelo: " . $e->getMessage());
         return false;
     }
 }
 
-function modificarVuelo(int $id, string $origen, string $destino, string $fecha, string $hora, float $precio, int $asientos): bool
-{
+function modificarVuelo(
+    int $id,
+    string $origen,
+    string $destino,
+    string $fecha,
+    string $hora,
+    float $precio,
+    int $asientos,
+    int $codUsuarioCeo
+): bool {
     try {
         $db = Database::getConnection();
-        $stmt = $db->prepare("UPDATE vuelos SET origenVuelo = ?, destinoVuelo = ?, fechaSalidaVuelo = ?, horaSalidaVuelo = ?, precioVuelo = ?, asientosDisponibles = ? WHERE codVuelo = ?");
-        return $stmt->execute([$origen, $destino, $fecha, $hora, $precio, $asientos, $id]);
+
+        $stmt = $db->prepare("
+            UPDATE vuelos v
+            INNER JOIN aerolineas a
+                ON v.codAerolinea = a.codAerolinea
+            SET
+                v.origenVuelo = ?,
+                v.destinoVuelo = ?,
+                v.fechaSalidaVuelo = ?,
+                v.horaSalidaVuelo = ?,
+                v.precioVuelo = ?,
+                v.asientosDisponibles = ?
+            WHERE v.codVuelo = ?
+              AND a.codUsuarioCeo = ?
+        ");
+
+        $stmt->execute([
+            $origen, $destino, $fecha, $hora,
+            $precio, $asientos, $id, $codUsuarioCeo
+        ]);
+
+        return $stmt->rowCount() > 0;
+
     } catch (Throwable $e) {
         error_log("Error al modificar vuelo: " . $e->getMessage());
         return false;
     }
 }
 
-function eliminarVuelo(int $id): array
+function eliminarVuelo(int $id, int $codUsuarioCeo): array
 {
     try {
         $db = Database::getConnection();
-        $stmt = $db->prepare("SELECT COUNT(*) FROM reservas WHERE codVuelo = ? AND estadoReserva != 'cancelada'");
-        $stmt->execute([$id]);
-        if ((int)$stmt->fetchColumn() > 0) {
-            return ['ok' => false, 'mensaje' => 'No es posible eliminar el vuelo porque tiene reservas activas o pendientes asociadas.'];
+
+        // Primero comprobamos que el vuelo pertenezca al CEO.
+        $stmt = $db->prepare("
+            SELECT v.codVuelo
+            FROM vuelos v
+            INNER JOIN aerolineas a
+                ON v.codAerolinea = a.codAerolinea
+            WHERE v.codVuelo = ?
+              AND a.codUsuarioCeo = ?
+            LIMIT 1
+        ");
+
+        $stmt->execute([$id, $codUsuarioCeo]);
+
+        if (!$stmt->fetch()) {
+            return [
+                'ok' => false,
+                'mensaje' => 'No tenés permiso para eliminar este vuelo.'
+            ];
         }
 
-        $stmt = $db->prepare("DELETE FROM vuelos WHERE codVuelo = ?");
+        // Conservamos la restricción de reservas activas.
+        $stmt = $db->prepare("
+            SELECT COUNT(*)
+            FROM reservas
+            WHERE codVuelo = ?
+              AND estadoReserva != 'cancelada'
+        ");
+
         $stmt->execute([$id]);
-        return ['ok' => true, 'mensaje' => 'Vuelo eliminado correctamente del sistema.'];
+
+        if ((int)$stmt->fetchColumn() > 0) {
+            return [
+                'ok' => false,
+                'mensaje' => 'No es posible eliminar el vuelo porque tiene reservas activas o pendientes asociadas.'
+            ];
+        }
+
+        // La eliminación vuelve a comprobar la propiedad del vuelo.
+        $stmt = $db->prepare("
+            DELETE v
+            FROM vuelos v
+            INNER JOIN aerolineas a
+                ON v.codAerolinea = a.codAerolinea
+            WHERE v.codVuelo = ?
+              AND a.codUsuarioCeo = ?
+        ");
+
+        $stmt->execute([$id, $codUsuarioCeo]);
+
+        if ($stmt->rowCount() === 0) {
+            return [
+                'ok' => false,
+                'mensaje' => 'No se pudo eliminar el vuelo.'
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'mensaje' => 'Vuelo eliminado correctamente del sistema.'
+        ];
+
     } catch (Throwable $e) {
         error_log("Error al eliminar vuelo: " . $e->getMessage());
-        return ['ok' => false, 'mensaje' => 'No se pudo eliminar el vuelo en este momento. Intentá nuevamente más tarde.'];
+
+        return [
+            'ok' => false,
+            'mensaje' => 'No se pudo eliminar el vuelo en este momento. Intentá nuevamente más tarde.'
+        ];
     }
 }
 
-function crearPromocion(int $aerolineaId, string $desc, float $descuento, ?string $inicio, ?string $fin): bool
-{
+function crearPromocion(
+    int $aerolineaId,
+    string $desc,
+    float $descuento,
+    ?string $inicio,
+    ?string $fin,
+    int $codUsuarioCeo
+): bool {
     try {
         $db = Database::getConnection();
-        $stmt = $db->prepare("INSERT INTO promociones (codAerolinea, descripcionPromocion, descuentoPromocion, estadoPromocion, fechaInicio, fechaFin)
-                              VALUES (?, ?, ?, 'pendiente', ?, ?)");
-        return $stmt->execute([$aerolineaId, $desc, $descuento, $inicio ?: null, $fin ?: null]);
+
+        $stmt = $db->prepare("
+            INSERT INTO promociones (
+                codAerolinea,
+                descripcionPromocion,
+                descuentoPromocion,
+                estadoPromocion,
+                fechaInicio,
+                fechaFin
+            )
+            SELECT
+                codAerolinea, ?, ?, 'pendiente', ?, ?
+            FROM aerolineas
+            WHERE codAerolinea = ?
+              AND codUsuarioCeo = ?
+        ");
+
+        $stmt->execute([
+            $desc,
+            $descuento,
+            $inicio,
+            $fin,
+            $aerolineaId,
+            $codUsuarioCeo
+        ]);
+
+        return $stmt->rowCount() > 0;
+
     } catch (Throwable $e) {
         error_log("Error al crear promoción: " . $e->getMessage());
         return false;
     }
 }
 
-function eliminarPromocion(int $id): bool
+function eliminarPromocion(int $id, int $codUsuarioCeo): bool
 {
     try {
         $db = Database::getConnection();
-        $stmt = $db->prepare("DELETE FROM promociones WHERE codPromocion = ?");
-        return $stmt->execute([$id]);
+
+        $stmt = $db->prepare("
+            DELETE p
+            FROM promociones p
+            INNER JOIN aerolineas a
+                ON p.codAerolinea = a.codAerolinea
+            WHERE p.codPromocion = ?
+              AND a.codUsuarioCeo = ?
+        ");
+
+        $stmt->execute([$id, $codUsuarioCeo]);
+
+        return $stmt->rowCount() > 0;
+
     } catch (Throwable $e) {
         error_log("Error al eliminar promoción: " . $e->getMessage());
         return false;
