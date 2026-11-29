@@ -283,7 +283,7 @@ HTML;
 function enviarMailRecuperacionClave(string $email, string $token): bool
 {
     $asunto = "Recuperación de contraseña - Cóndor AeroReserva";
-    $link = urlBaseSitio() . "/index.php?pagina=recuperar_clave&token=" . urlencode($token);
+    $link = urlBaseSitio() . "/index.php?pagina=restablecer_clave&token=" . urlencode($token);
     $html = <<<HTML
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
         <div style="background-color: #1b0088; color: #ffffff; padding: 24px; text-align: center;">
