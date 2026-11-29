@@ -174,16 +174,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: index.php?pagina=login');
             exit;
 
-        case 'recuperar_clave':
-            $email = trim($_POST['email'] ?? '');
-            if (!empty($email)) {
-                $tokenRecuperacion = bin2hex(random_bytes(16));
-                enviarMailRecuperacionClave($email, $tokenRecuperacion);
+        
+case 'recuperar_clave':
+    $email = trim($_POST['email'] ?? '');
+
+    if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $recuperacion = crearTokenRecuperacion($email);
+
+        if ($recuperacion) {
+            $enviado = enviarMailRecuperacionClave(
+                $email,
+                $recuperacion['token']
+            );
+
+            if (!$enviado) {
+                error_log("No se pudo enviar el correo de recuperación a: " . $email);
             }
-            $_SESSION['mensaje'] = 'Si el correo electrónico existe en nuestra base de datos, recibirás un enlace de recuperación a la brevedad.';
-            $_SESSION['tipo_mensaje'] = 'info';
-            header('Location: index.php?pagina=login');
-            exit;
+        }
+    }
+
+    $_SESSION['mensaje'] = 'Si el correo electrónico existe en nuestra base de datos, recibirás un enlace de recuperación a la brevedad.';
+    $_SESSION['tipo_mensaje'] = 'info';
+    header('Location: index.php?pagina=login');
+    exit;
+        case 'restablecer_clave':
+    $token = (string)($_POST['token'] ?? '');
+    $clave = (string)($_POST['clave'] ?? '');
+    $confirmar = (string)($_POST['confirmar'] ?? '');
+
+    $errorClave = errClave($clave);
+
+    if ($errorClave !== null) {
+        $_SESSION['mensaje'] = $errorClave;
+        $_SESSION['tipo_mensaje'] = 'warning';
+        header('Location: index.php?pagina=restablecer_clave&token=' . urlencode($token));
+        exit;
+    }
+
+    if ($clave !== $confirmar) {
+        $_SESSION['mensaje'] = 'Las contraseñas no coinciden.';
+        $_SESSION['tipo_mensaje'] = 'warning';
+        header('Location: index.php?pagina=restablecer_clave&token=' . urlencode($token));
+        exit;
+    }
+
+    if (restablecerClaveConToken($token, $clave)) {
+    $_SESSION['mensaje'] = '¡Tu contraseña fue actualizada correctamente! Ya podés iniciar sesión.';
+    $_SESSION['tipo_mensaje'] = 'success';
+    header('Location: index.php?pagina=login');
+    exit;
+}
+
+$_SESSION['mensaje'] = 'El enlace de recuperación es inválido o venció. Solicitá uno nuevo.';
+$_SESSION['tipo_mensaje'] = 'warning';
+header('Location: index.php?pagina=recuperar_clave');
+exit;
+
 
         case 'actualizar_perfil':
             if (!usuarioLogueado()) {
@@ -775,6 +821,18 @@ if ($pagina === 'validar_cuenta') {
     header('Location: index.php?pagina=login');
     exit;
 }
+// Enlace de recuperación de contraseña recibido por correo
+if ($pagina === 'restablecer_clave') {
+    $tokenRecuperacion = (string)($_GET['token'] ?? '');
+
+    if (!tokenRecuperacionEsValido($tokenRecuperacion)) {
+        $_SESSION['mensaje'] = 'El enlace de recuperación es inválido o venció. Solicitá uno nuevo.';
+        $_SESSION['tipo_mensaje'] = 'warning';
+        header('Location: index.php?pagina=recuperar_clave');
+        exit;
+    }
+}
+
 
 // Rutas exclusivas de Pasajeros / Usuarios Autenticados
 $rutasPasajeros = ['perfil', 'reservas', 'reserva_detalle', 'historial'];
@@ -840,6 +898,7 @@ $vistasDisponibles = [
     'login'              => __DIR__ . '/../app/views/login.php',
     'registro'           => __DIR__ . '/../app/views/registro.php',
     'recuperar_clave'    => __DIR__ . '/../app/views/recuperar_clave.php',
+    'restablecer_clave'  => __DIR__ . '/../app/views/restablecer_clave.php',
     'perfil'             => __DIR__ . '/../app/views/perfil.php',
     // Panel y Gestión CEO
     'ceo_panel'          => __DIR__ . '/../app/views/ceo/panel.php',

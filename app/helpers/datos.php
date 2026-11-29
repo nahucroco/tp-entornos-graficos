@@ -1091,6 +1091,127 @@ function renovarTokenValidacion(string $email): ?array
     }
 }
 
+
+const HORAS_VALIDEZ_TOKEN_RECUPERACION = 2;
+
+/**
+ * Genera y guarda un token de recuperación.
+ * En la base de datos se almacena únicamente su hash.
+ */
+function crearTokenRecuperacion(string $email): ?array
+{
+    try {
+        $db = Database::getConnection();
+
+        $stmt = $db->prepare("
+            SELECT codUsuario, nombreUsuario
+            FROM usuarios
+            WHERE emailUsuario = ? AND emailValidado = 1
+            LIMIT 1
+        ");
+        $stmt->execute([$email]);
+        $usuario = $stmt->fetch();
+
+        if (!$usuario) {
+            return null;
+        }
+
+        $token = bin2hex(random_bytes(32));
+        $hash = hash('sha256', $token);
+        $expiracion = date(
+            'Y-m-d H:i:s',
+            time() + HORAS_VALIDEZ_TOKEN_RECUPERACION * 3600
+        );
+
+        $upd = $db->prepare("
+            UPDATE usuarios
+            SET tokenRecuperacion = ?, tokenRecuperacionExpiracion = ?
+            WHERE codUsuario = ?
+        ");
+
+        $upd->execute([
+            $hash,
+            $expiracion,
+            $usuario['codUsuario']
+        ]);
+
+        return [
+            'nombre' => $usuario['nombreUsuario'],
+            'token' => $token
+        ];
+
+    } catch (Throwable $e) {
+        error_log("Error al crear token de recuperación: " . $e->getMessage());
+        return null;
+    }
+}
+
+/**
+ * Comprueba que el token exista y siga vigente.
+ */
+function tokenRecuperacionEsValido(string $token): bool
+{
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+        return false;
+    }
+
+    try {
+        $db = Database::getConnection();
+
+        $stmt = $db->prepare("
+            SELECT codUsuario
+            FROM usuarios
+            WHERE tokenRecuperacion = ?
+              AND tokenRecuperacionExpiracion >= NOW()
+            LIMIT 1
+        ");
+
+        $stmt->execute([hash('sha256', $token)]);
+
+        return (bool) $stmt->fetch();
+
+    } catch (Throwable $e) {
+        error_log("Error al verificar token de recuperación: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Actualiza la contraseña y consume el token.
+ */
+function restablecerClaveConToken(string $token, string $clave): bool
+{
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+        return false;
+    }
+
+    try {
+        $db = Database::getConnection();
+        $hash = password_hash($clave, PASSWORD_BCRYPT);
+
+        $stmt = $db->prepare("
+            UPDATE usuarios
+            SET claveUsuario = ?,
+                tokenRecuperacion = NULL,
+                tokenRecuperacionExpiracion = NULL
+            WHERE tokenRecuperacion = ?
+              AND tokenRecuperacionExpiracion >= NOW()
+        ");
+
+        $stmt->execute([
+            $hash,
+            hash('sha256', $token)
+        ]);
+
+        return $stmt->rowCount() === 1;
+
+    } catch (Throwable $e) {
+        error_log("Error al restablecer contraseña: " . $e->getMessage());
+        return false;
+    }
+}
+
+
 function registrarUsuario(string $nombre, string $email, string $clave, string $telefono = '', string $tipoUsuario = 'usuario'): array
 {
     
