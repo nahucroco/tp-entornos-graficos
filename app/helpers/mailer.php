@@ -9,9 +9,9 @@ declare(strict_types=1);
 
 function smtpConfigurado(): bool
 {
-    $smtpHost = getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? '');
-    $smtpUser = getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? '');
-    $smtpPass = getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? '');
+    $smtpHost = trim(getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? ''));
+    $smtpUser = trim(getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? ''));
+    $smtpPass = str_replace(' ', '', trim(getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? '')));
     return !empty($smtpHost) && !empty($smtpUser) && !empty($smtpPass);
 }
 
@@ -23,10 +23,10 @@ function enviarCorreo(
     string $cuerpoTextoPlano = ''
 ): bool {
     // 1. Cargar variables de entorno SMTP si existen
-    $smtpHost = getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? '');
+    $smtpHost = trim(getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? ''));
     $smtpPort = (int)(getenv('SMTP_PORT') ?: ($_ENV['SMTP_PORT'] ?? 587));
-    $smtpUser = getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? '');
-    $smtpPass = getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? '');
+    $smtpUser = trim(getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? ''));
+    $smtpPass = str_replace(' ', '', trim(getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? '')));
     $smtpFrom = getenv('SMTP_FROM') ?: ($_ENV['SMTP_FROM'] ?? 'notificaciones@condoraeroreserva.com');
     $smtpFromName = getenv('SMTP_FROM_NAME') ?: ($_ENV['SMTP_FROM_NAME'] ?? 'Cóndor AeroReserva');
     $smtpSecure = strtolower(getenv('SMTP_SECURE') ?: ($_ENV['SMTP_SECURE'] ?? 'tls'));
