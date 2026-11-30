@@ -8,22 +8,32 @@ services:
     healthCheckPath: /
     envVars:
       - key: DB_HOST
-        value: gateway01.us-east-1.prod.aws.tidbcloud.com
+        sync: false
       - key: DB_PORT
         value: 4000
       - key: DB_NAME
         value: aeroreserva
       - key: DB_USER
-        value: 3MrSN5wyRo7vCVb.root
+        sync: false
       - key: DB_PASS
-        value: hDbw9NZfhhPJeldH
+        sync: false
       - key: DB_SSL
         value: true
+      - key: APP_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
       - key: SMTP_HOST
-        value: ""
+        sync: false
       - key: SMTP_PORT
         value: 587
       - key: SMTP_USER
-        value: ""
+        sync: false
       - key: SMTP_PASS
-        value: ""
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: SMTP_FROM_NAME
+        value: "Cóndor AeroReserva"
+      - key: SMTP_SECURE
+        value: tls

@@ -1,10 +1,10 @@
 -- Esquema oficial para TP Entornos Gráficos 2026
 -- Cumple estrictamente con el Modelo de Datos Mínimo de la Cátedra
 
-CREATE DATABASE IF NOT EXISTS aeroreserva_prueba
+CREATE DATABASE IF NOT EXISTS aeroreserva
 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-USE aeroreserva_prueba;
+USE aeroreserva;
 
 -- 1. TABLA USUARIOS
 CREATE TABLE IF NOT EXISTS usuarios (
