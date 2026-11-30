@@ -1,8 +1,10 @@
 -- Esquema oficial para TP Entornos Gráficos 2026
 -- Cumple estrictamente con el Modelo de Datos Mínimo de la Cátedra
 
-CREATE DATABASE IF NOT EXISTS aeroreserva CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE aeroreserva;
+CREATE DATABASE IF NOT EXISTS aeroreserva_prueba
+CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+USE aeroreserva_prueba;
 
 -- 1. TABLA USUARIOS
 CREATE TABLE IF NOT EXISTS usuarios (
@@ -17,6 +19,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     tokenValidacion VARCHAR(100) DEFAULT NULL,
     tokenRecuperacion VARCHAR(100) DEFAULT NULL,
     tokenExpiracion DATETIME DEFAULT NULL,
+    tokenRecuperacionExpiracion DATETIME DEFAULT NULL,
     fechaCreacion DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -89,20 +92,91 @@ CREATE TABLE IF NOT EXISTS reservas (
 -- Hashes generados con password_hash(..., PASSWORD_BCRYPT)
 
 -- 1. Usuarios demo
-INSERT INTO usuarios (codUsuario, nombreUsuario, claveUsuario, tipoUsuario, emailUsuario, telefonoUsuario, estadoUsuario, emailValidado)
+-- Contraseñas:
+-- Administradores: admin123
+-- CEOs: ceo123
+-- Pasajeros: pasajero123
+-- Hashes BCrypt generados con password_hash()
+
+INSERT INTO usuarios (
+    codUsuario,
+    nombreUsuario,
+    claveUsuario,
+    tipoUsuario,
+    emailUsuario,
+    telefonoUsuario,
+    estadoUsuario,
+    emailValidado
+)
 VALUES
-(1, 'Administrador General', '$2y$10$w3/gIeY1v6Jq7P1FzL52ceD3G59vR5oVbVpGqE4Nn2v7J0L.4V2hK', 'administrador', 'admin@aeroreserva.com', '341-555-0100', 'activo', 1),
-(2, 'Carlos CEO Aerolíneas', '$2y$10$sP1uKx7LqD8aF4Y0ZbN2xeO9mN3vR4bVcVqW5Mn3v8K1L.5V3hL', 'ceo de aerolínea', 'ceo.ar@aeroreserva.com', '341-555-0200', 'activo', 1),
-(3, 'Mariana Pasajera', '$2y$10$tQ2vLy8MrE9bF5Z1AcO3yeP0nO4wS5cWdWqX6No4w9L2M.6W4iM', 'usuario', 'mariana@gmail.com', '341-555-0300', 'activo', 1)
-ON DUPLICATE KEY UPDATE nombreUsuario=VALUES(nombreUsuario);
+(1, 'Administrador General',
+ '$2y$10$CfDuYzYu805tRYlwjJ2jD.6fNz66f4SAQo9nvKzG7VIxPXIRn2Wti',
+ 'administrador', 'admin@aeroreserva.com', '341-555-0100', 'activo', 1),
+
+(2, 'Administrador Soporte',
+ '$2y$10$CfDuYzYu805tRYlwjJ2jD.6fNz66f4SAQo9nvKzG7VIxPXIRn2Wti',
+ 'administrador', 'soporte@aeroreserva.com', '341-555-0101', 'activo', 1),
+
+(3, 'Carlos CEO Aerolíneas Argentinas',
+ '$2y$10$uyUo0Ych0Ddauy97QMacfeX4Ih4fdW8uDm3nczuxX6wgc2eUPb8c2',
+ 'ceo de aerolínea', 'ceo.ar@aeroreserva.com', '341-555-0200', 'activo', 1),
+
+(4, 'CEO Flybondi',
+ '$2y$10$uyUo0Ych0Ddauy97QMacfeX4Ih4fdW8uDm3nczuxX6wgc2eUPb8c2',
+ 'ceo de aerolínea', 'ceo.flybondi@aeroreserva.com', '341-555-0201', 'activo', 1),
+
+(5, 'CEO LATAM',
+ '$2y$10$uyUo0Ych0Ddauy97QMacfeX4Ih4fdW8uDm3nczuxX6wgc2eUPb8c2',
+ 'ceo de aerolínea', 'ceo.latam@aeroreserva.com', '341-555-0202', 'activo', 1),
+
+(6, 'CEO Pendiente',
+ '$2y$10$uyUo0Ych0Ddauy97QMacfeX4Ih4fdW8uDm3nczuxX6wgc2eUPb8c2',
+ 'ceo de aerolínea', 'ceo.pendiente@aeroreserva.com', '341-555-0203', 'pendiente', 1),
+
+(7, 'Mariana Pasajera',
+ '$2y$10$A5.CIGjr8OZD5egTyrCpve5.Og0.mgDgUNt0EPmTtsKgF1fghfOsm',
+ 'usuario', 'mariana@gmail.com', '341-555-0300', 'activo', 1),
+
+(8, 'Juan Perez',
+ '$2y$10$A5.CIGjr8OZD5egTyrCpve5.Og0.mgDgUNt0EPmTtsKgF1fghfOsm',
+ 'usuario', 'juan.perez@gmail.com', '341-555-0301', 'activo', 1),
+
+(9, 'Usuario Suspendido',
+ '$2y$10$A5.CIGjr8OZD5egTyrCpve5.Og0.mgDgUNt0EPmTtsKgF1fghfOsm',
+ 'usuario', 'usuario.suspendido@gmail.com', '341-555-0302', 'denegado', 1)
+
+ON DUPLICATE KEY UPDATE
+    nombreUsuario = VALUES(nombreUsuario),
+    claveUsuario = VALUES(claveUsuario),
+    tipoUsuario = VALUES(tipoUsuario),
+    estadoUsuario = VALUES(estadoUsuario),
+    emailValidado = VALUES(emailValidado);
 
 -- 2. Aerolíneas demo
-INSERT INTO aerolineas (codAerolinea, nombreAerolinea, codigoIATA, descripcionAerolinea, codPais, codUsuarioCeo)
+INSERT INTO aerolineas (
+    codAerolinea,
+    nombreAerolinea,
+    codigoIATA,
+    descripcionAerolinea,
+    codPais,
+    codUsuarioCeo
+)
 VALUES
-(1, 'Aerolíneas Argentinas', 'ARG', 'Línea de bandera nacional con vuelos de cabotaje e internacionales.', 'ARG', 2),
-(2, 'Flybondi', 'FO', 'Primera aerolínea ultra low cost de Argentina.', 'ARG', NULL),
-(3, 'LATAM Airlines', 'LA', 'Grupo aerocomercial líder en Sudamérica.', 'CHL', NULL)
-ON DUPLICATE KEY UPDATE nombreAerolinea=VALUES(nombreAerolinea);
+(1, 'Aerolíneas Argentinas', 'ARG',
+ 'Línea de bandera nacional con vuelos de cabotaje e internacionales.',
+ 'ARG', 3),
+
+(2, 'Flybondi', 'FO',
+ 'Primera aerolínea ultra low cost de Argentina.',
+ 'ARG', 4),
+
+(3, 'LATAM Airlines', 'LA',
+ 'Grupo aerocomercial líder en Sudamérica.',
+ 'CHL', 5)
+
+ON DUPLICATE KEY UPDATE
+    nombreAerolinea = VALUES(nombreAerolinea),
+    codUsuarioCeo = VALUES(codUsuarioCeo);
 
 -- 3. Vuelos demo (fechas futuras para permitir reservas y cancelaciones)
 INSERT INTO vuelos (codVuelo, codAerolinea, origenVuelo, destinoVuelo, fechaSalidaVuelo, horaSalidaVuelo, precioVuelo, asientosDisponibles)
