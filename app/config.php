@@ -39,13 +39,14 @@ if (file_exists($envFile)) {
 
 /**
  * Definición de constantes de conexión a MySQL.
+ * Las credenciales reales de producción deben definirse en .env / .env.local o variables de entorno del servidor.
  */
-define('DB_HOST', getenv('DB_HOST') ?: 'gateway01.us-east-1.prod.aws.tidbcloud.com');
-define('DB_PORT', getenv('DB_PORT') ?: '4000');
+define('DB_HOST', getenv('DB_HOST') ?: '127.0.0.1');
+define('DB_PORT', getenv('DB_PORT') ?: '3306');
 define('DB_NAME', getenv('DB_NAME') ?: 'aeroreserva');
-define('DB_USER', getenv('DB_USER') ?: '3MrSN5wyRo7vCVb.root');
-define('DB_PASS', getenv('DB_PASS') !== false ? getenv('DB_PASS') : 'hDbw9NZfhhPJeldH');
+define('DB_USER', getenv('DB_USER') ?: 'root');
+define('DB_PASS', getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
 define('DB_SSL', filter_var(
-    getenv('DB_SSL') !== false ? getenv('DB_SSL') : 'true',
+    getenv('DB_SSL') !== false ? getenv('DB_SSL') : 'false',
     FILTER_VALIDATE_BOOLEAN
 ));

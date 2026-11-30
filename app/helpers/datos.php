@@ -1118,20 +1118,17 @@ function crearTokenRecuperacion(string $email): ?array
 
         $token = bin2hex(random_bytes(32));
         $hash = hash('sha256', $token);
-        $expiracion = date(
-            'Y-m-d H:i:s',
-            time() + HORAS_VALIDEZ_TOKEN_RECUPERACION * 3600
-        );
 
         $upd = $db->prepare("
             UPDATE usuarios
-            SET tokenRecuperacion = ?, tokenRecuperacionExpiracion = ?
+            SET tokenRecuperacion = ?,
+                tokenExpiracion = DATE_ADD(NOW(), INTERVAL ? HOUR)
             WHERE codUsuario = ?
         ");
 
         $upd->execute([
             $hash,
-            $expiracion,
+            HORAS_VALIDEZ_TOKEN_RECUPERACION,
             $usuario['codUsuario']
         ]);
 
@@ -1162,7 +1159,7 @@ function tokenRecuperacionEsValido(string $token): bool
             SELECT codUsuario
             FROM usuarios
             WHERE tokenRecuperacion = ?
-              AND tokenRecuperacionExpiracion >= NOW()
+              AND tokenExpiracion >= NOW()
             LIMIT 1
         ");
 
@@ -1193,9 +1190,9 @@ function restablecerClaveConToken(string $token, string $clave): bool
             UPDATE usuarios
             SET claveUsuario = ?,
                 tokenRecuperacion = NULL,
-                tokenRecuperacionExpiracion = NULL
+                tokenExpiracion = NULL
             WHERE tokenRecuperacion = ?
-              AND tokenRecuperacionExpiracion >= NOW()
+              AND tokenExpiracion >= NOW()
         ");
 
         $stmt->execute([

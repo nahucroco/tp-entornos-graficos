@@ -9,6 +9,11 @@ declare(strict_types=1);
 
 function smtpConfigurado(): bool
 {
+    $brevoKey = trim(getenv('BREVO_API_KEY') ?: ($_ENV['BREVO_API_KEY'] ?? ''));
+    if ($brevoKey !== '') {
+        return true;
+    }
+
     $smtpHost = trim(getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? ''));
     $smtpUser = trim(getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? ''));
     $smtpPass = str_replace(' ', '', trim(getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? '')));
@@ -22,22 +27,45 @@ function enviarCorreo(
     string $cuerpoHtml,
     string $cuerpoTextoPlano = ''
 ): bool {
-    // 1. Cargar variables de entorno SMTP si existen
+    // 1. Cargar variables de entorno de correo si existen
+    $brevoKey = trim(getenv('BREVO_API_KEY') ?: ($_ENV['BREVO_API_KEY'] ?? ''));
     $smtpHost = trim(getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? ''));
     $smtpPort = (int)(getenv('SMTP_PORT') ?: ($_ENV['SMTP_PORT'] ?? 587));
     $smtpUser = trim(getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? ''));
     $smtpPass = str_replace(' ', '', trim(getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? '')));
-    $smtpFrom = getenv('SMTP_FROM') ?: ($_ENV['SMTP_FROM'] ?? 'notificaciones@condoraeroreserva.com');
-    $smtpFromName = getenv('SMTP_FROM_NAME') ?: ($_ENV['SMTP_FROM_NAME'] ?? 'Cóndor AeroReserva');
+    $smtpFrom = trim(getenv('SMTP_FROM') ?: ($_ENV['SMTP_FROM'] ?? 'notificaciones@condoraeroreserva.com'));
+    $smtpFromName = trim(getenv('SMTP_FROM_NAME') ?: ($_ENV['SMTP_FROM_NAME'] ?? 'Cóndor AeroReserva'));
     $smtpSecure = strtolower(getenv('SMTP_SECURE') ?: ($_ENV['SMTP_SECURE'] ?? 'tls'));
 
-    $enviadoSmtp = false;
+    $enviadoReal = false;
+    $medioUsado = !empty($smtpHost) ? "$smtpHost:$smtpPort" : 'Sin host SMTP configurado (modo simulación)';
     $errorDetalle = null;
 
-    // 2. Si se configuró un servidor SMTP real, intentar despacho por socket seguro
-    if (!empty($smtpHost) && !empty($smtpUser) && !empty($smtpPass)) {
+    // 2A. Priorizar API HTTPS de Brevo (puerto 443, compatible con Render Free)
+    if ($brevoKey !== '') {
+        $medioUsado = 'Brevo API HTTPS (api.brevo.com:443)';
         try {
-            $enviadoSmtp = despacharPorSocketSmtp(
+            $enviadoReal = despacharPorApiBrevo(
+                $brevoKey,
+                $smtpFrom,
+                $smtpFromName,
+                $destinatarioEmail,
+                $destinatarioNombre,
+                $asunto,
+                $cuerpoHtml,
+                $cuerpoTextoPlano
+            );
+        } catch (Throwable $e) {
+            $errorDetalle = $e->getMessage();
+            error_log("Fallo en despacho Brevo API: " . $errorDetalle);
+        }
+    }
+
+    // 2B. Fallback a SMTP directo si no se usó Brevo y hay SMTP configurado
+    if (!$enviadoReal && !empty($smtpHost) && !empty($smtpUser) && !empty($smtpPass)) {
+        $medioUsado = "$smtpHost:$smtpPort";
+        try {
+            $enviadoReal = despacharPorSocketSmtp(
                 $smtpHost,
                 $smtpPort,
                 $smtpUser,
@@ -51,8 +79,8 @@ function enviarCorreo(
                 $cuerpoHtml
             );
         } catch (Throwable $e) {
-            $errorDetalle = $e->getMessage();
-            error_log("Fallo en despacho SMTP real: " . $errorDetalle);
+            $errorDetalle = ($errorDetalle ? $errorDetalle . ' | ' : '') . $e->getMessage();
+            error_log("Fallo en despacho SMTP real: " . $e->getMessage());
         }
     }
 
@@ -61,11 +89,78 @@ function enviarCorreo(
         'fecha' => date('Y-m-d H:i:s'),
         'destinatario' => "$destinatarioNombre <$destinatarioEmail>",
         'asunto' => $asunto,
-        'estado' => $enviadoSmtp ? 'ENVIADO_SMTP_REAL' : 'REGISTRADO_EN_SPOOL',
-        'smtp_host' => !empty($smtpHost) ? "$smtpHost:$smtpPort" : 'Sin host SMTP configurado (modo simulación)',
+        'estado' => $enviadoReal ? 'ENVIADO_SMTP_REAL' : 'REGISTRADO_EN_SPOOL',
+        'smtp_host' => $medioUsado,
         'error_smtp' => $errorDetalle,
         'cuerpo' => $cuerpoHtml,
     ]);
+
+    return true;
+}
+
+/**
+ * Despacho de correo vía API HTTP v3 de Brevo (puerto 443).
+ */
+function despacharPorApiBrevo(
+    string $apiKey,
+    string $fromEmail,
+    string $fromName,
+    string $toEmail,
+    string $toName,
+    string $subject,
+    string $htmlBody,
+    string $textBody = ''
+): bool {
+    if (!function_exists('curl_init')) {
+        throw new RuntimeException("La extensión cURL de PHP no está habilitada.");
+    }
+
+    $payload = [
+        'sender' => [
+            'name' => $fromName !== '' ? $fromName : 'Cóndor AeroReserva',
+            'email' => $fromEmail,
+        ],
+        'to' => [[
+            'email' => $toEmail,
+            'name' => $toName !== '' ? $toName : $toEmail,
+        ]],
+        'subject' => $subject,
+        'htmlContent' => $htmlBody,
+    ];
+
+    if ($textBody !== '') {
+        $payload['textContent'] = $textBody;
+    }
+
+    $ch = curl_init('https://api.brevo.com/v3/smtp/email');
+    $caBundle = __DIR__ . '/../ca-bundle.crt';
+    $curlOpts = [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_HTTPHEADER => [
+            'accept: application/json',
+            'api-key: ' . $apiKey,
+            'content-type: application/json',
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+    ];
+    if (file_exists($caBundle)) {
+        $curlOpts[CURLOPT_CAINFO] = $caBundle;
+    }
+    curl_setopt_array($ch, $curlOpts);
+
+    $response = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErr = curl_error($ch);
+    curl_close($ch);
+
+    if ($response === false) {
+        throw new RuntimeException("Error cURL contra Brevo: " . $curlErr);
+    }
+    if ($httpCode < 200 || $httpCode >= 300) {
+        throw new RuntimeException("Brevo API HTTP {$httpCode}: " . $response);
+    }
 
     return true;
 }
