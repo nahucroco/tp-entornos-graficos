@@ -1211,7 +1211,12 @@ function restablecerClaveConToken(string $token, string $clave): bool
 
 function registrarUsuario(string $nombre, string $email, string $clave, string $telefono = '', string $tipoUsuario = 'usuario'): array
 {
-    
+    if (strlen($clave) < 6) {
+        return [
+            'ok' => false,
+            'mensaje' => 'La contraseña debe tener al menos 8 caracteres.'
+        ];
+    }
     if (!in_array($tipoUsuario, ['usuario', 'ceo de aerolínea'], true)) {
         return [
             'ok' => false,
