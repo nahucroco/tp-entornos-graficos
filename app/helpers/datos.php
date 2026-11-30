@@ -1214,7 +1214,7 @@ function registrarUsuario(string $nombre, string $email, string $clave, string $
     if (strlen($clave) < 6) {
         return [
             'ok' => false,
-            'mensaje' => 'La contraseña debe tener al menos 8 caracteres.'
+            'mensaje' => 'La contraseña debe tener al menos 6 caracteres.'
         ];
     }
     if (!in_array($tipoUsuario, ['usuario', 'ceo de aerolínea'], true)) {
